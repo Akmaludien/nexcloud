@@ -1,0 +1,30 @@
+# NexCloud Personal: Phase 0
+# Secrets & local config
+.env
+*.db
+*.db-journal
+# Rclone config (berisi OAuth token / password obscured): tidak boleh masuk repo
+rclone.conf
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+# Node
+node_modules/
+dist/
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# NexCloud runtime data (Phase 1+: local storage root must never be committed)
+data/
+# TypeScript build info
+*.tsbuildinfo
+# Vite cache & test coverage
+.vite/
+coverage/
+.coverage
+*.log
