@@ -1,0 +1,75 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;font-family:system-ui,"Segoe UI",sans-serif}
+body{background:#07090c;padding:24px;width:1560px;color:#e8edf2}
+h2{font-size:14px;letter-spacing:.12em;color:#8fa6bd;margin-bottom:14px}
+.row{display:flex;gap:20px}
+.panel{flex:1;border-radius:14px;overflow:hidden;border:1px solid #263242}
+.label{padding:12px 16px;font-weight:800;font-size:15px}
+.label small{display:block;font-weight:400;font-size:12px;opacity:.75;margin-top:2px}
+.app{display:flex;min-height:520px}
+.side{width:150px;padding:16px 12px;font-size:13px}
+.main{flex:1;padding:18px}
+.logo{font-weight:800;font-size:17px;margin-bottom:16px}
+.nav{padding:7px 9px;margin-bottom:2px}
+.search{padding:9px 12px;font-size:13px;margin-bottom:14px}
+h1{font-size:20px;margin-bottom:2px}.sub{font-size:12px;opacity:.7;margin-bottom:14px}
+.file{display:flex;gap:10px;align-items:center;padding:10px 12px;font-size:13px;margin-bottom:8px}
+.file .g{flex:1}.file small{opacity:.65;display:block}
+.tag{font-size:10px;padding:2px 7px}
+.quota{margin-top:14px;padding:11px 12px;font-size:12px}
+.bar{height:5px;margin:7px 0 5px;overflow:hidden}.bar i{display:block;height:100%}
+/* A */
+.A{background:#10161d}.A .label{background:#0d1218}.A .side{background:#0d1218;border-right:1px solid #1d2a3a}
+.A .nav{border-radius:8px;color:#b8c7d9}.A .nav.on{background:#1b2a3d;color:#fff}
+.A .search{background:#131c26;border:1px solid #223145;border-radius:10px;color:#71879f}
+.A .file{background:#131c26;border:1px solid #223145;border-radius:12px}
+.A .tag{background:#1b2a3d;color:#9fd0ff;border-radius:99px}
+.A .quota{background:#131c26;border:1px solid #223145;border-radius:12px;color:#9fb2c8}
+.A .bar{background:#1d2a3a;border-radius:99px}.A .bar i{background:#4da3ff;width:18%}
+.A .mark{color:#4da3ff}
+/* B */
+.B{background:#14161a}.B .label{background:#101216;border-bottom:2px solid #ff8a3d}
+.B .side{background:#101216;border-right:1px solid #2a2e36}
+.B .nav{border-left:2px solid transparent;color:#a7adb8;font-variant-numeric:tabular-nums}
+.B .nav.on{border-left-color:#ff8a3d;color:#fff;background:#191c22}
+.B .search{background:#191c22;border:1px solid #2a2e36;border-radius:4px;color:#7d8593}
+.B .file{background:#191c22;border:1px solid #2a2e36;border-radius:4px;font-variant-numeric:tabular-nums}
+.B .tag{border:1px solid #ff8a3d;color:#ffb27a;border-radius:3px;letter-spacing:.06em}
+.B .quota{background:#191c22;border:1px solid #2a2e36;border-radius:4px;color:#a7adb8;font-variant-numeric:tabular-nums}
+.B .bar{background:#2a2e36}.B .bar i{background:#ff8a3d;width:18%}
+.B .mark{color:#ff8a3d;letter-spacing:.14em}
+/* C */
+.C{background:#f4efe4;color:#2b2a24}.C .label{background:#ece4d2;border-bottom:1px solid #d8cdb2}
+.C .side{background:#ece4d2;border-right:1px solid #d8cdb2}
+.C .nav{color:#5c584a;border-radius:3px}.C .nav.on{background:#e2d7ba;color:#2b2a24;font-weight:700}
+.C .search{background:#fbf8f0;border:1px solid #d8cdb2;border-radius:3px;color:#8a8471}
+.C .file{background:#fbf8f0;border:1px solid #ddd2b8;border-radius:3px}
+.C .tag{border:1px solid #5f8f5a;color:#40663c;border-radius:99px}
+.C .quota{background:#fbf8f0;border:1px solid #ddd2b8;border-radius:3px;color:#5c584a}
+.C .bar{background:#e2d7ba}.C .bar i{background:#5f8f5a;width:18%}
+.C .mark{color:#40663c}
+</style></head><body>
+<h2>NEXCLOUD — TIGA ARAH DESAIN, LAYAR YANG SAMA</h2>
+<div class="row" id="row"></div>
+<script>
+const dirs=[
+ ["A","A · Arsip Tenang","Gelap kebiruan, kartu membulat, ramah"],
+ ["B","B · Instrumen","Grafit + oranye lentera, panel datar, angka presisi"],
+ ["C","C · Kertas Lapangan","Terang hangat, tinta + hijau tunas, log pengamatan"]];
+document.getElementById('row').innerHTML=dirs.map(([k,t,s])=>`
+<div class="panel ${k}"><div class="label">${t}<small>${s}</small></div>
+<div class="app"><aside class="side">
+<div class="logo"><span class="mark">▥</span> NexCloud</div>
+<div class="nav on">Semua file</div><div class="nav">Foto</div><div class="nav">Dokumen</div>
+<div class="nav">Trash</div><div class="nav">Perangkat</div>
+<div class="quota"><b>Backblaze B2</b><br>selalu online<div class="bar"><i></i></div>1,7 / 9,5 GB</div>
+</aside><main class="main">
+<h1>Semua file</h1><div class="sub">128 file · sinkron 2 menit lalu</div>
+<div class="search">Cari nama file...</div>
+<div class="file">🖼<span class="g">am.jpg<small>172 KB · hari ini</small></span><span class="tag">B2</span></div>
+<div class="file">🖼<span class="g">wisuda-01.jpg<small>4,2 MB · kemarin</small></span><span class="tag">DRIVE</span></div>
+<div class="file">🎬<span class="g">reel-final.mp4<small>38 MB · 28 Des</small></span><span class="tag">DRIVE</span></div>
+<div class="file">📄<span class="g">skripsi-final.pdf<small>6,1 MB · 20 Des</small></span><span class="tag">B2</span></div>
+<div class="file">💾<span class="g">arsip-2025.zip<small>2,1 GB · node offline</small></span><span class="tag">HDD</span></div>
+</main></div></div>`).join('');
+</script></body></html>

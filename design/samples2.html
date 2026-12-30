@@ -1,0 +1,61 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;font-family:system-ui,"Segoe UI",sans-serif}
+body{background:#07090c;padding:24px;width:1560px;color:#fff}
+h2{font-size:14px;letter-spacing:.12em;color:#8fa6bd;margin-bottom:14px}
+.row{display:flex;gap:20px}
+.panel{flex:1;border-radius:18px;overflow:hidden;position:relative;min-height:620px}
+.label{padding:14px 18px;font-weight:800;font-size:16px;position:relative;z-index:3}
+.label small{display:block;font-weight:400;font-size:12px;opacity:.8;margin-top:2px}
+.app{position:relative;z-index:2;padding:6px 18px 18px}
+h1{font-size:26px;letter-spacing:-.02em}.sub{font-size:12px;opacity:.75;margin:3px 0 14px}
+.file{display:flex;gap:11px;align-items:center;padding:11px 13px;font-size:13px;margin-bottom:9px}
+.file .g{flex:1}.file small{opacity:.7;display:block}
+.tag{font-size:10px;padding:3px 8px;font-weight:700}
+.hero{border-radius:16px;padding:16px;margin-bottom:14px;position:relative;overflow:hidden}
+.hero b{font-size:15px}.hero small{opacity:.8}
+.bar{height:7px;border-radius:99px;margin:9px 0 5px;overflow:hidden;background:rgba(255,255,255,.18)}
+.bar i{display:block;height:100%;border-radius:99px}
+/* D Pos Cuaca Subuh */
+.D{background:linear-gradient(180deg,#1b2a4a 0%,#3a3f6e 38%,#b35c4e 72%,#e8956d 100%)}
+.D .stars{position:absolute;inset:0;background-image:radial-gradient(2px 2px at 40px 60px,#fff8,transparent),radial-gradient(1.5px 1.5px at 150px 40px,#fff9,transparent),radial-gradient(2px 2px at 300px 90px,#fff7,transparent),radial-gradient(1.5px 1.5px at 420px 50px,#fff8,transparent),radial-gradient(2px 2px at 220px 120px,#fff6,transparent)}
+.D .sun{position:absolute;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,#ffd9a0,#ff9e5e 60%,transparent 72%);right:-50px;top:150px;opacity:.9}
+.D .hills{position:absolute;left:0;right:0;bottom:0;height:120px;background:radial-gradient(ellipse 70% 100% at 20% 110%,#14213d 60%,transparent),radial-gradient(ellipse 80% 110% at 85% 115%,#0e1830 60%,transparent)}
+.D .hero{background:rgba(13,20,40,.55);border:1px solid rgba(255,190,140,.35);backdrop-filter:blur(4px)}
+.D .file{background:rgba(13,20,40,.55);border:1px solid rgba(255,255,255,.14);border-radius:14px}
+.D .tag{background:#ffb27a;color:#3a1c08;border-radius:99px}
+.D .bar i{background:linear-gradient(90deg,#ffb27a,#ff7e5e);width:18%}
+/* E Orbital */
+.E{background:radial-gradient(ellipse at 80% -10%,#2a2a72 0%,#12122e 45%,#08081a 100%)}
+.E .orbit{position:absolute;border:1px solid rgba(150,160,255,.35);border-radius:50%;right:-120px;top:-40px;width:340px;height:340px}
+.E .orbit2{position:absolute;border:1px dashed rgba(150,160,255,.25);border-radius:50%;right:-70px;top:10px;width:240px;height:240px}
+.E .planet{position:absolute;width:16px;height:16px;border-radius:50%;background:#7ee0c3;box-shadow:0 0 18px #7ee0c3;right:70px;top:56px}
+.E .planet2{position:absolute;width:11px;height:11px;border-radius:50%;background:#ffb27a;box-shadow:0 0 14px #ffb27a;right:150px;top:150px}
+.E .hero{background:rgba(28,28,70,.6);border:1px solid rgba(150,160,255,.35)}
+.E .file{background:rgba(24,24,60,.55);border:1px solid rgba(150,160,255,.22);border-radius:14px}
+.E .tag{background:#7ee0c3;color:#06302a;border-radius:99px}
+.E .bar i{background:linear-gradient(90deg,#7ee0c3,#6ea8ff);width:18%}
+/* F Retro Kaset */
+.F{background:#f2e3c6;color:#33261a}
+.F .label{border-bottom:3px solid #33261a}
+.F .hero{background:#ffcf5c;border:3px solid #33261a;border-radius:14px;box-shadow:5px 5px 0 #33261a}
+.F .file{background:#fff8ea;border:2.5px solid #33261a;border-radius:12px;box-shadow:3px 3px 0 #33261a;font-weight:600}
+.F .tag{background:#ff7e5e;color:#fff;border:2px solid #33261a;border-radius:99px}
+.F .bar{background:#e5d3ac;border:2px solid #33261a}.F .bar i{background:#ff7e5e;width:18%}
+.F .tape{display:flex;gap:14px;margin:4px 0 2px}
+.F .reel{width:34px;height:34px;border-radius:50%;border:4px solid #33261a;background:repeating-conic-gradient(#33261a 0 18deg,#fff8ea 18deg 60deg)}
+</style></head><body>
+<h2>NEXCLOUD — TIGA ARAH BARU, LEBIH BERKARAKTER</h2>
+<div class="row" id="row"></div>
+<script>
+const files=[["🖼","am.jpg","172 KB · hari ini","B2"],["🖼","wisuda-01.jpg","4,2 MB · kemarin","DRIVE"],["🎬","reel-final.mp4","38 MB · 28 Des","DRIVE"],["📄","skripsi-final.pdf","6,1 MB · 20 Des","B2"],["💾","arsip-2025.zip","2,1 GB · node offline","HDD"]];
+const dirs=[
+ ["D","D · Pos Cuaca Subuh","Langit fajar, lentera, bukit. Personal, dari hidupmu","<div class='stars'></div><div class='sun'></div><div class='hills'></div>","☀ 24,5 GB selalu online · cerah"],
+ ["E","E · Orbital","Provider jadi planet di orbitmu. Antariksa, neon lembut","<div class='orbit'></div><div class='orbit2'></div><div class='planet'></div><div class='planet2'></div>","🛰 3 provider mengorbit · semua terpantau"],
+ ["F","F · Retro Kaset","Krem, tinta tebal, stiker. Playful, anti korporat","<div class='tape'><span class='reel'></span><span class='reel'></span></div>","📼 Side A · 24,5 GB selalu online"]];
+document.getElementById('row').innerHTML=dirs.map(([k,t,s,deco,hero])=>`
+<div class="panel ${k}">${deco}<div class="label">${t}<small>${s}</small></div>
+<div class="app"><h1>Semua file</h1><div class="sub">128 file · sinkron 2 menit lalu</div>
+<div class="hero"><b>${hero}</b><div class="bar"><i></i></div><small>Backblaze B2 · 1,7 dari 9,5 GB</small></div>
+${files.map(f=>`<div class="file">${f[0]}<span class="g">${f[1]}<small>${f[2]}</small></span><span class="tag">${f[3]}</span></div>`).join('')}
+</div></div>`).join('');
+</script></body></html>
