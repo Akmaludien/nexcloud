@@ -53,3 +53,12 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS google_accounts (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  refresh_token TEXT NOT NULL,
+  folder_id TEXT,
+  created_at TEXT NOT NULL
+);

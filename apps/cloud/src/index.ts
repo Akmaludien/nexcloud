@@ -4,7 +4,7 @@
 
 import { hashPassword, newDeviceToken, newId, newPairingCode, sha256Hex, verifyPassword } from "./auth.ts";
 import { objectUrl, presignUrl, signedHeaders, type S3Config } from "./sigv4.ts";
-import { driveAccessToken, driveConnected, driveDownload, driveQuota, driveResumableSession, getSetting, setSetting } from "./drive.ts";
+import { driveAbout, driveConnected, driveDownload, driveResumableSession, getGoogleAccount, getSetting, listGoogleAccounts, pickDriveAccount, setSetting } from "./drive.ts";
 
 export interface Env {
   DB: D1Database;
@@ -199,9 +199,30 @@ export default {
         if (!tokenRes.ok || !tokens.refresh_token) {
           return new Response(`OAuth gagal: ${tokens.error ?? tokenRes.status}. Pastikan akses offline diizinkan.`, { status: 502 });
         }
-        await setSetting(env, "google_refresh_token", tokens.refresh_token);
-        await audit(env, "google_drive_connected");
-        return new Response("<h1>Google Drive terhubung ke NexCloud.</h1><p>Tutup tab ini, kembali ke aplikasi.</p>", {
+        const probe = {
+          id: "", label: "", email: "", refresh_token: tokens.refresh_token,
+          folder_id: null, created_at: "",
+        };
+        const about = await driveAbout(env, probe);
+        if (!about?.email) {
+          return new Response("OAuth berhasil tapi email akun tidak terbaca. Coba lagi.", { status: 502 });
+        }
+        const existing = await env.DB.prepare(
+          "SELECT id FROM google_accounts WHERE email = ?",
+        ).bind(about.email).first<{ id: string }>();
+        if (existing) {
+          await env.DB.prepare("UPDATE google_accounts SET refresh_token = ? WHERE id = ?")
+            .bind(tokens.refresh_token, existing.id).run();
+        } else {
+          const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM google_accounts")
+            .first<{ n: number }>();
+          const label = `Drive ${String.fromCharCode(65 + (count?.n ?? 0))}`;
+          await env.DB.prepare(
+            "INSERT INTO google_accounts (id, label, email, refresh_token, created_at) VALUES (?, ?, ?, ?, ?)",
+          ).bind(newId(), label, about.email, tokens.refresh_token, new Date().toISOString()).run();
+        }
+        await audit(env, "google_drive_connected", about.email);
+        return new Response(`<h1>Google Drive terhubung ke NexCloud.</h1><p>Akun: ${about.email}. Tutup tab ini, kembali ke aplikasi. Hubungkan lagi untuk menambah akun lain.</p>`, {
           headers: { "content-type": "text/html; charset=utf-8" },
         });
       }
@@ -214,9 +235,11 @@ export default {
           "SELECT value FROM settings WHERE key = ?",
         ).bind(`ticket:${await sha256Hex(ticket)}`).first<{ value: string }>();
         if (!row) return json({ error: "tiket tidak valid" }, 401);
-        const [driveFileId, expires] = row.value.split("|");
+        const [accountId, driveFileId, expires] = row.value.split("|");
         if (Date.now() > Number(expires)) return json({ error: "tiket kedaluwarsa" }, 401);
-        const upstream = await driveDownload(env, driveFileId);
+        const account = await getGoogleAccount(env, accountId);
+        if (!account) return json({ error: "akun Drive tidak ditemukan" }, 404);
+        const upstream = await driveDownload(env, account, driveFileId);
         return new Response(upstream.body, {
           status: upstream.status,
           headers: {
@@ -336,16 +359,20 @@ export default {
         const providers: unknown[] = [
           { id: "b2", quota_bytes: quotaBytes(env), used_bytes: used, connected: true },
         ];
-        if (await driveConnected(env)) {
-          const q = await driveQuota(env);
+        const accounts = await listGoogleAccounts(env);
+        if (!accounts.length) {
+          providers.push({ id: "drive", quota_bytes: 0, used_bytes: 0, connected: false });
+        }
+        for (const account of accounts) {
+          const q = await driveAbout(env, account);
           providers.push({
-            id: "drive",
+            id: `drive:${account.id}`,
+            label: account.label,
+            email: account.email,
             quota_bytes: q?.total ?? 15 * 1024 * 1024 * 1024,
             used_bytes: q?.used ?? 0,
-            connected: true,
+            connected: Boolean(q),
           });
-        } else {
-          providers.push({ id: "drive", quota_bytes: 0, used_bytes: 0, connected: false });
         }
         return json({ providers });
       }
@@ -390,17 +417,17 @@ export default {
       const downloadMatch = path.match(/^\/files\/([^/]+)\/download$/);
       if (downloadMatch && method === "GET") {
         const file = await env.DB.prepare(
-          "SELECT object_key, name, provider FROM files WHERE id = ? AND status = 'active'",
+          "SELECT object_key, name, provider, provider_account FROM files WHERE id = ? AND status = 'active'",
         )
           .bind(downloadMatch[1])
-          .first<{ object_key: string; name: string; provider: string }>();
+          .first<{ object_key: string; name: string; provider: string; provider_account: string | null }>();
         if (!file) return json({ error: "file tidak ditemukan" }, 404);
         if (file.provider === "drive") {
           const ticket = newDeviceToken();
           await setSetting(
             env,
             `ticket:${await sha256Hex(ticket)}`,
-            `${file.object_key}|${Date.now() + PRESIGN_TTL * 1000}`,
+            `${file.provider_account ?? ""}|${file.object_key}|${Date.now() + PRESIGN_TTL * 1000}`,
           );
           return json({
             url: `${url.origin}/drive-download?ticket=${ticket}`,
@@ -433,15 +460,16 @@ export default {
           }
         }
         if (target === "drive") {
-          if (!(await driveConnected(env))) {
-            return json({ error: "Google Drive belum terhubung" }, 503);
+          const account = await pickDriveAccount(env, size);
+          if (!account) {
+            return json({ error: "tidak ada akun Drive terhubung yang muat file ini" }, 503);
           }
           const fileId = newId();
           const now = new Date().toISOString();
           await env.DB.prepare(
-            "INSERT INTO files (id, name, folder, size, hash, provider, object_key, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'drive', ?, 'pending', ?, ?)",
+            "INSERT INTO files (id, name, folder, size, hash, provider, provider_account, object_key, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'drive', ?, ?, 'pending', ?, ?)",
           )
-            .bind(fileId, name, folder ?? "/", size, hash ?? null, `drive-pending/${fileId}`, now, now)
+            .bind(fileId, name, folder ?? "/", size, hash ?? null, account.id, `drive-pending/${fileId}`, now, now)
             .run();
           const uploadId = newId();
           await env.DB.prepare(
@@ -449,12 +477,13 @@ export default {
           )
             .bind(uploadId, fileId, PART_SIZE, now, new Date(Date.now() + 24 * 3600_000).toISOString())
             .run();
-          const sessionUrl = await driveResumableSession(env, name, size);
+          const sessionUrl = await driveResumableSession(env, account, name, size);
           return json({
             upload_id: uploadId,
             file_id: fileId,
             mode: "drive-resumable",
             provider: "drive",
+            account_label: account.label,
             session_url: sessionUrl,
             part_size: PART_SIZE,
           });
