@@ -454,6 +454,11 @@ fun NexCloudApp() {
     var query by remember { mutableStateOf("") }
     var sheetOpen by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
+    var backupEnabled by remember {
+        mutableStateOf(prefs.getBoolean("backup_enabled", false))
+    }
+    var backupBusy by remember { mutableStateOf(false) }
+    var backupStatus by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
     val trashed = remember { mutableStateListOf<CloudFile>() }
@@ -591,6 +596,40 @@ fun NexCloudApp() {
         }
     }
 
+    fun runBackupNow() {
+        scope.launch {
+            backupBusy = true
+            try {
+                val done = withContext(Dispatchers.IO) { backupNewPhotos(context, token) }
+                backupStatus = if (done == 0) {
+                    "Tidak ada foto baru."
+                } else {
+                    "$done foto ter-backup."
+                }
+                say("Backup foto: $backupStatus")
+                refresh()
+            } catch (e: Exception) {
+                backupStatus = "Gagal: ${e.message}"
+                say("Error backup foto: ${e.message}")
+            } finally {
+                backupBusy = false
+            }
+        }
+    }
+
+    val photoPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            prefs.edit().putBoolean("backup_enabled", true).apply()
+            backupEnabled = true
+            schedulePhotoBackup(context)
+            say("Backup foto otomatis aktif.")
+        } else {
+            say("Izin foto ditolak, backup tidak aktif.")
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -698,6 +737,26 @@ fun NexCloudApp() {
                                 color = NC.Paper, fontSize = 14.sp
                             )
                         }
+                    }
+                    item {
+                        BackupCard(
+                            enabled = backupEnabled,
+                            status = backupStatus,
+                            busy = backupBusy,
+                            onToggle = {
+                                if (backupEnabled) {
+                                    prefs.edit().putBoolean("backup_enabled", false).apply()
+                                    backupEnabled = false
+                                    cancelPhotoBackup(context)
+                                    say("Backup foto otomatis mati.")
+                                } else {
+                                    photoPermission.launch(
+                                        android.Manifest.permission.READ_MEDIA_IMAGES
+                                    )
+                                }
+                            },
+                            onRunNow = { runBackupNow() }
+                        )
                     }
                     items(providers) { p ->
                         Shelf(
