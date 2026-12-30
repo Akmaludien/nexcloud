@@ -1,0 +1,17 @@
+# NexCloud cloud API. Deploy hanya setelah acc pemilik (Fase A).
+# Secrets (jangan tulis di file ini): ADMIN_PASSWORD_HASH, B2_KEY_ID, B2_APP_KEY
+# Pasang dengan: wrangler secret put <NAMA>
+name = "nexcloud-cloud"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+B2_ENDPOINT = "https://s3.us-east-005.backblazeb2.com"
+B2_REGION = "us-east-005"
+B2_BUCKET = "nexcloud-joko"
+QUOTA_BYTES = "10200547328"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nexcloud"
+database_id = "179e1e95-9f25-483a-a054-21193d6d3a43"
