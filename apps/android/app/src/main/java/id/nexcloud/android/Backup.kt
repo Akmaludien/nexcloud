@@ -92,6 +92,9 @@ suspend fun backupNewPhotos(context: Context, token: String): Int {
         MediaStore.Images.Media.SIZE,
         MediaStore.Images.Media.DATE_MODIFIED
     )
+    // Only photos taken after backup was first enabled, so turning it on
+    // does not flood the 9.5 GB B2 quota with the whole gallery.
+    val sinceSeconds = prefs.getLong("backup_since", 0L) / 1000
     var uploaded = 0
     context.contentResolver.query(
         collection, projection, null, null,
@@ -106,6 +109,7 @@ suspend fun backupNewPhotos(context: Context, token: String): Int {
             val modified = cursor.getLong(modIdx)
             val key = "$id:$modified"
             if (key in backed) continue
+            if (sinceSeconds > 0 && modified < sinceSeconds) continue
             val name = cursor.getString(nameIdx) ?: "foto-$id.jpg"
             val size = cursor.getLong(sizeIdx)
             if (size <= 0) continue

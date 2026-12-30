@@ -621,7 +621,11 @@ fun NexCloudApp() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            prefs.edit().putBoolean("backup_enabled", true).apply()
+            val edit = prefs.edit().putBoolean("backup_enabled", true)
+            if (prefs.getLong("backup_since", 0L) == 0L) {
+                edit.putLong("backup_since", System.currentTimeMillis())
+            }
+            edit.apply()
             backupEnabled = true
             schedulePhotoBackup(context)
             say("Backup foto otomatis aktif.")
