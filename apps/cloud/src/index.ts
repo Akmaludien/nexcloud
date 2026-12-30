@@ -20,10 +20,16 @@ const DEFAULT_QUOTA = Math.floor(9.5 * 1024 * 1024 * 1024);
 const PART_SIZE = 8 * 1024 * 1024;
 const PRESIGN_TTL = 15 * 60;
 
+const CORS_HEADERS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+  "access-control-allow-headers": "authorization, content-type",
+};
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...CORS_HEADERS },
   });
 }
 
@@ -102,6 +108,12 @@ export default {
     const method = req.method;
 
     try {
+      // Desktop (Tauri) and other cross-origin clients send a preflight.
+      // Auth is a bearer token, never cookies, so a wildcard origin is safe.
+      if (method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
+
       if (path === "/health" && method === "GET") {
         return json({ ok: true, service: "nexcloud-cloud", version: "0.1.0" });
       }
