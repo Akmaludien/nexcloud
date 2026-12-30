@@ -4,6 +4,7 @@
 
 import { hashPassword, newDeviceToken, newId, newPairingCode, sha256Hex, verifyPassword } from "./auth.ts";
 import { objectUrl, presignUrl, signedHeaders, type S3Config } from "./sigv4.ts";
+import { driveAccessToken, driveConnected, driveDownload, driveQuota, driveResumableSession, getSetting, setSetting } from "./drive.ts";
 
 export interface Env {
   DB: D1Database;
@@ -14,6 +15,8 @@ export interface Env {
   B2_KEY_ID: string; // secret
   B2_APP_KEY: string; // secret
   QUOTA_BYTES?: string; // default 9.5 GiB, hard stop below B2's 10 GB free tier
+  GOOGLE_CLIENT_ID?: string; // secret, Fase E
+  GOOGLE_CLIENT_SECRET?: string; // secret, Fase E
 }
 
 const DEFAULT_QUOTA = Math.floor(9.5 * 1024 * 1024 * 1024);
@@ -171,6 +174,58 @@ export default {
         return json({ device_id: deviceId, token });
       }
 
+      // --- Google Drive OAuth callback (Fase E) ---
+      if (path === "/oauth/google/callback" && method === "GET") {
+        const code = url.searchParams.get("code");
+        const state = url.searchParams.get("state");
+        const savedState = await getSetting(env, "google_oauth_state");
+        if (!code || !state || state !== savedState) {
+          return new Response("State OAuth tidak valid. Ulangi dari aplikasi.", { status: 400 });
+        }
+        const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            client_id: env.GOOGLE_CLIENT_ID ?? "",
+            client_secret: env.GOOGLE_CLIENT_SECRET ?? "",
+            code,
+            grant_type: "authorization_code",
+            redirect_uri: `${url.origin}/oauth/google/callback`,
+          }),
+        });
+        const tokens = (await tokenRes.json().catch(() => ({}))) as {
+          refresh_token?: string; error?: string;
+        };
+        if (!tokenRes.ok || !tokens.refresh_token) {
+          return new Response(`OAuth gagal: ${tokens.error ?? tokenRes.status}. Pastikan akses offline diizinkan.`, { status: 502 });
+        }
+        await setSetting(env, "google_refresh_token", tokens.refresh_token);
+        await audit(env, "google_drive_connected");
+        return new Response("<h1>Google Drive terhubung ke NexCloud.</h1><p>Tutup tab ini, kembali ke aplikasi.</p>", {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      }
+
+      // Drive download stream with a short-lived ticket (no device token
+      // in the browser address bar).
+      if (path === "/drive-download" && method === "GET") {
+        const ticket = url.searchParams.get("ticket") ?? "";
+        const row = await env.DB.prepare(
+          "SELECT value FROM settings WHERE key = ?",
+        ).bind(`ticket:${await sha256Hex(ticket)}`).first<{ value: string }>();
+        if (!row) return json({ error: "tiket tidak valid" }, 401);
+        const [driveFileId, expires] = row.value.split("|");
+        if (Date.now() > Number(expires)) return json({ error: "tiket kedaluwarsa" }, 401);
+        const upstream = await driveDownload(env, driveFileId);
+        return new Response(upstream.body, {
+          status: upstream.status,
+          headers: {
+            "content-type": upstream.headers.get("content-type") ?? "application/octet-stream",
+            "content-disposition": "attachment",
+          },
+        });
+      }
+
       // Everything below needs a device token.
       const device = await requireDevice(env, req);
       if (!device) return json({ error: "token perangkat tidak valid" }, 401);
@@ -278,9 +333,39 @@ export default {
 
       if (path === "/providers" && method === "GET") {
         const used = await usedBytes(env);
-        return json({
-          providers: [{ id: "b2", quota_bytes: quotaBytes(env), used_bytes: used }],
+        const providers: unknown[] = [
+          { id: "b2", quota_bytes: quotaBytes(env), used_bytes: used, connected: true },
+        ];
+        if (await driveConnected(env)) {
+          const q = await driveQuota(env);
+          providers.push({
+            id: "drive",
+            quota_bytes: q?.total ?? 15 * 1024 * 1024 * 1024,
+            used_bytes: q?.used ?? 0,
+            connected: true,
+          });
+        } else {
+          providers.push({ id: "drive", quota_bytes: 0, used_bytes: 0, connected: false });
+        }
+        return json({ providers });
+      }
+
+      if (path === "/oauth/google/start" && method === "POST") {
+        if (!env.GOOGLE_CLIENT_ID) {
+          return json({ error: "GOOGLE_CLIENT_ID belum dipasang di Worker" }, 503);
+        }
+        const state = newDeviceToken();
+        await setSetting(env, "google_oauth_state", state);
+        const params = new URLSearchParams({
+          client_id: env.GOOGLE_CLIENT_ID,
+          redirect_uri: `${url.origin}/oauth/google/callback`,
+          response_type: "code",
+          scope: "https://www.googleapis.com/auth/drive.file",
+          access_type: "offline",
+          prompt: "consent",
+          state,
         });
+        return json({ url: `https://accounts.google.com/o/oauth2/v2/auth?${params}` });
       }
 
       if (path === "/files" && method === "GET") {
@@ -305,29 +390,74 @@ export default {
       const downloadMatch = path.match(/^\/files\/([^/]+)\/download$/);
       if (downloadMatch && method === "GET") {
         const file = await env.DB.prepare(
-          "SELECT object_key, name FROM files WHERE id = ? AND status = 'active'",
+          "SELECT object_key, name, provider FROM files WHERE id = ? AND status = 'active'",
         )
           .bind(downloadMatch[1])
-          .first<{ object_key: string; name: string }>();
+          .first<{ object_key: string; name: string; provider: string }>();
         if (!file) return json({ error: "file tidak ditemukan" }, 404);
+        if (file.provider === "drive") {
+          const ticket = newDeviceToken();
+          await setSetting(
+            env,
+            `ticket:${await sha256Hex(ticket)}`,
+            `${file.object_key}|${Date.now() + PRESIGN_TTL * 1000}`,
+          );
+          return json({
+            url: `${url.origin}/drive-download?ticket=${ticket}`,
+            name: file.name,
+            expires_in_seconds: PRESIGN_TTL,
+          });
+        }
         const downloadUrl = await presignUrl(s3(env), "GET", file.object_key, PRESIGN_TTL);
         return json({ url: downloadUrl, name: file.name, expires_in_seconds: PRESIGN_TTL });
       }
 
       // --- Uploads: quota gate first, then presigned direct-to-B2 ---
       if (path === "/uploads" && method === "POST") {
-        const { name, size, hash, folder } = (await req.json()) as {
-          name?: string; size?: number; hash?: string; folder?: string;
+        const { name, size, hash, folder, provider } = (await req.json()) as {
+          name?: string; size?: number; hash?: string; folder?: string; provider?: string;
         };
         if (!name || typeof size !== "number" || size < 0) {
           return json({ error: "name dan size wajib" }, 400);
         }
         const used = await usedBytes(env);
-        if (!quotaAllows(used, size, quotaBytes(env))) {
-          return json(
-            { error: "kuota penuh", used_bytes: used, quota_bytes: quotaBytes(env) },
-            413,
-          );
+        let target = provider === "drive" ? "drive" : "b2";
+        if (target === "b2" && !quotaAllows(used, size, quotaBytes(env))) {
+          if (await driveConnected(env)) {
+            target = "drive";
+          } else {
+            return json(
+              { error: "kuota B2 penuh dan Drive belum terhubung", used_bytes: used, quota_bytes: quotaBytes(env) },
+              413,
+            );
+          }
+        }
+        if (target === "drive") {
+          if (!(await driveConnected(env))) {
+            return json({ error: "Google Drive belum terhubung" }, 503);
+          }
+          const fileId = newId();
+          const now = new Date().toISOString();
+          await env.DB.prepare(
+            "INSERT INTO files (id, name, folder, size, hash, provider, object_key, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'drive', ?, 'pending', ?, ?)",
+          )
+            .bind(fileId, name, folder ?? "/", size, hash ?? null, `drive-pending/${fileId}`, now, now)
+            .run();
+          const uploadId = newId();
+          await env.DB.prepare(
+            "INSERT INTO uploads (id, file_id, multipart_id, part_size, created_at, expires_at) VALUES (?, ?, NULL, ?, ?, ?)",
+          )
+            .bind(uploadId, fileId, PART_SIZE, now, new Date(Date.now() + 24 * 3600_000).toISOString())
+            .run();
+          const sessionUrl = await driveResumableSession(env, name, size);
+          return json({
+            upload_id: uploadId,
+            file_id: fileId,
+            mode: "drive-resumable",
+            provider: "drive",
+            session_url: sessionUrl,
+            part_size: PART_SIZE,
+          });
         }
         const fileId = newId();
         const objectKey = `files/${fileId}/${name}`;
@@ -388,8 +518,9 @@ export default {
 
       const completeMatch = path.match(/^\/uploads\/([^/]+)\/complete$/);
       if (completeMatch && method === "POST") {
-        const { parts } = (await req.json().catch(() => ({}))) as {
+        const { parts, drive_file_id } = (await req.json().catch(() => ({}))) as {
           parts?: { part_number: number; etag: string }[];
+          drive_file_id?: string;
         };
         const upload = await env.DB.prepare(
           "SELECT u.file_id, u.multipart_id, f.object_key FROM uploads u JOIN files f ON f.id = u.file_id WHERE u.id = ?",
@@ -414,9 +545,17 @@ export default {
           }
         }
         const now = new Date().toISOString();
-        await env.DB.prepare("UPDATE files SET status = 'active', updated_at = ? WHERE id = ?")
-          .bind(now, upload.file_id)
-          .run();
+        if (drive_file_id) {
+          await env.DB.prepare(
+            "UPDATE files SET status = 'active', object_key = ?, updated_at = ? WHERE id = ?",
+          )
+            .bind(drive_file_id, now, upload.file_id)
+            .run();
+        } else {
+          await env.DB.prepare("UPDATE files SET status = 'active', updated_at = ? WHERE id = ?")
+            .bind(now, upload.file_id)
+            .run();
+        }
         await env.DB.prepare("DELETE FROM uploads WHERE id = ?").bind(completeMatch[1]).run();
         await audit(env, "upload_completed", upload.file_id);
         return json({ ok: true, file_id: upload.file_id });
@@ -497,6 +636,7 @@ li{margin:.4rem 0}</style></head><body>
 <button id="upload">Upload</button>
 <button id="cors">Aktifkan CORS bucket (sekali)</button>
 <button id="selftest">Tes server ke B2</button>
+<button id="drive">Hubungkan Google Drive</button>
 <ul id="files"></ul>
 </div>
 <div id="log"></div>
@@ -544,6 +684,12 @@ document.getElementById("login").onclick = async () => {
 document.getElementById("cors").onclick = async () => {
   try { await api("/admin/cors", { method: "POST", body: "{}" }); log("CORS bucket aktif."); }
   catch (e) { log("Error CORS: " + e.message); }
+};
+document.getElementById("drive").onclick = async () => {
+  try {
+    const r = await api("/oauth/google/start", { method: "POST", body: "{}" });
+    location.href = r.url;
+  } catch (e) { log("Error Drive: " + e.message); }
 };
 document.getElementById("selftest").onclick = async () => {
   try { await api("/admin/selftest", { method: "POST", body: "{}" }); log("Tes server ke B2: OK (PUT+GET presigned jalan)."); }
